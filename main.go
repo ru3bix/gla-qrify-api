@@ -85,14 +85,6 @@ func main() {
 	// Register admin routes
 	routes.AdminRoutes(admin, pool)
 
-	// Example admin route
-	admin.GET("/status", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"message":  "Admin access granted",
-			"is_admin": c.GetBool("is_admin"),
-		})
-	})
-
 	// Log server startup
 	port := os.Getenv("PORT")
 	if port == "" {

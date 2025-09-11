@@ -205,26 +205,6 @@ curl -X POST http://localhost:8080/api/dinner \
 
 All admin routes require admin secret authentication and are prefixed with `/admin`.
 
-#### GET /admin/status
-
-Check admin access status.
-
-**Authentication:** Admin secret required
-
-**Response:**
-```json
-{
-  "message": "Admin access granted",
-  "is_admin": true
-}
-```
-
-**cURL Example:**
-```bash
-curl -X GET http://localhost:8080/admin/status \
-  -H "X-Admin-Secret: your_admin_secret_here"
-```
-
 #### GET /admin/qr/:attendee_id
 
 Generate a QR code containing JWT token for a specific attendee.
