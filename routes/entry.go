@@ -18,7 +18,6 @@ import (
 func EntryRoutes(router *gin.RouterGroup, pool *pgxpool.Pool) {
 	router.POST("/venue/dance", MarkVenueEntryForDance(pool))
 	router.POST("/refreshment", MarkRefreshmentEntry(pool))
-	router.POST("/venue/dinner", MarkVenueEntryForDinner(pool))
 	router.POST("/dinner", MarkDinnerEntry(pool))
 }
 
@@ -144,75 +143,23 @@ func MarkRefreshmentEntry(pool *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
-// MarkVenueEntryForDinner marks venue entry for attendees with dinner access only
-func MarkVenueEntryForDinner(pool *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		attendeeID, exists := c.Get("attendee_id")
-		if !exists {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Attendee ID not found in context"})
-			return
-		}
-
-		hasDinnerAccess, exists := c.Get("has_dinner_access")
-		if !exists || !hasDinnerAccess.(bool) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Access denied: No dinner access"})
-			return
-		}
-
-		// Check if attendee is eligible for venue entry
-		var attendee models.Attendee
-		err := pool.QueryRow(context.Background(), queries.CheckVenueEntryEligibilityQuery, attendeeID).Scan(
-			&attendee.ID, &attendee.FullName, &attendee.PhoneNumber,
-			&attendee.HasDanceAccess, &attendee.HasDinnerAccess,
-			&attendee.CreatedAt, &attendee.UpdatedAt,
-			&attendee.VenueEntryAt, &attendee.RefreshmentClaimedAt, &attendee.DinnerClaimedAt,
-		)
-
-		if err == pgx.ErrNoRows {
-			c.JSON(http.StatusConflict, gin.H{"error": "Already entered venue or attendee not found"})
-			return
-		}
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
-			return
-		}
-
-		// Mark venue entry
-		var entryResult struct {
-			ID           string    `db:"id"`
-			FullName     string    `db:"full_name"`
-			VenueEntryAt time.Time `db:"venue_entry_at"`
-		}
-
-		err = pool.QueryRow(context.Background(), queries.MarkVenueEntryQuery, attendeeID).Scan(
-			&entryResult.ID, &entryResult.FullName, &entryResult.VenueEntryAt,
-		)
-
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to mark venue entry"})
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"message":        "Venue entry marked successfully",
-			"attendee_id":    entryResult.ID,
-			"attendee_name":  entryResult.FullName,
-			"venue_entry_at": entryResult.VenueEntryAt,
-		})
-	}
-}
-
 // MarkDinnerEntry marks dinner entry for attendees with dinner access
+// Also updates venue entry timestamp if not already set
 func MarkDinnerEntry(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		logger := utils.GetLogger()
+
 		attendeeID, exists := c.Get("attendee_id")
 		if !exists {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Attendee ID not found in context"})
 			return
 		}
 
+		logger.Info("Processing dinner entry", zap.String("attendee_id", attendeeID.(string)))
+
 		hasDinnerAccess, exists := c.Get("has_dinner_access")
 		if !exists || !hasDinnerAccess.(bool) {
+			logger.Warn("Dinner entry denied: no dinner access", zap.String("attendee_id", attendeeID.(string)))
 			c.JSON(http.StatusForbidden, gin.H{"error": "Access denied: No dinner access"})
 			return
 		}
@@ -235,15 +182,16 @@ func MarkDinnerEntry(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		// Mark dinner claimed
+		// Mark dinner claimed and venue entry if needed
 		var dinnerResult struct {
 			ID              string    `db:"id"`
 			FullName        string    `db:"full_name"`
 			DinnerClaimedAt time.Time `db:"dinner_claimed_at"`
+			VenueEntryAt    time.Time `db:"venue_entry_at"`
 		}
 
 		err = pool.QueryRow(context.Background(), queries.MarkDinnerClaimedQuery, attendeeID).Scan(
-			&dinnerResult.ID, &dinnerResult.FullName, &dinnerResult.DinnerClaimedAt,
+			&dinnerResult.ID, &dinnerResult.FullName, &dinnerResult.DinnerClaimedAt, &dinnerResult.VenueEntryAt,
 		)
 
 		if err != nil {
@@ -256,6 +204,7 @@ func MarkDinnerEntry(pool *pgxpool.Pool) gin.HandlerFunc {
 			"attendee_id":       dinnerResult.ID,
 			"attendee_name":     dinnerResult.FullName,
 			"dinner_claimed_at": dinnerResult.DinnerClaimedAt,
+			"venue_entry_at":    dinnerResult.VenueEntryAt,
 		})
 	}
 }

@@ -17,6 +17,22 @@ A Go-based backend API for managing attendee access to Garba Night by GLA, inclu
 
 This API manages event attendee access through a QR code system. Attendees receive JWT tokens encoded in QR codes that grant access to different parts of the event (dance, refreshments, dinner) based on their permissions.
 
+### Attendee Workflows
+
+The system supports different types of attendees with different access patterns:
+
+1. **Dance-only attendees** (`has_dance_access: true, has_dinner_access: false`):
+   - Use `/venue/dance` to enter the venue
+   - Can claim refreshments via `/refreshment`
+
+2. **Dinner-only attendees** (`has_dance_access: false, has_dinner_access: true`):
+   - Use `/dinner` directly (automatically records venue entry)
+
+3. **Full access attendees** (`has_dance_access: true, has_dinner_access: true`):
+   - Can enter via `/venue/dance` early for dancing and refreshments
+   - Later use `/dinner` to claim dinner (venue entry already recorded)
+   - Alternatively, can go directly to `/dinner` if arriving only for dinner (automatically records venue entry)
+
 ## Authentication
 
 ### JWT Authentication (Protected Routes)
@@ -137,40 +153,9 @@ curl -X POST http://localhost:8080/api/refreshment \
   -H "Content-Type: application/json"
 ```
 
-#### POST /api/venue/dinner
-
-Mark venue entry for attendees with dinner access only.
-
-**Authentication:** JWT token required  
-**Permissions:** `has_dinner_access` must be `true`
-
-**Response (Success):**
-```json
-{
-  "message": "Venue entry marked successfully",
-  "attendee_id": "F5G6H7I8J",
-  "attendee_name": "Jane Smith",
-  "venue_entry_at": "2025-09-12T19:00:00Z"
-}
-```
-
-**Response (Error - No Dinner Access):**
-```json
-{
-  "error": "Access denied: No dinner access"
-}
-```
-
-**cURL Example:**
-```bash
-curl -X POST http://localhost:8080/api/venue/dinner \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
-  -H "Content-Type: application/json"
-```
-
 #### POST /api/dinner
 
-Mark dinner entry for attendees with dinner access.
+Mark dinner entry for attendees with dinner access. This endpoint also automatically records venue entry if the attendee hasn't entered the venue yet.
 
 **Authentication:** JWT token required  
 **Permissions:** `has_dinner_access` must be `true`
@@ -181,7 +166,8 @@ Mark dinner entry for attendees with dinner access.
   "message": "Dinner entry marked successfully",
   "attendee_id": "F5G6H7I8J",
   "attendee_name": "Jane Smith",
-  "dinner_claimed_at": "2025-09-12T20:30:00Z"
+  "dinner_claimed_at": "2025-09-12T20:30:00Z",
+  "venue_entry_at": "2025-09-12T20:30:00Z"
 }
 ```
 
@@ -441,7 +427,7 @@ curl -X POST http://localhost:8080/api/refreshment \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
-6. **Attendee claims dinner**:
+6. **Attendee claims dinner** (automatically records venue entry if not already done):
 ```bash
 curl -X POST http://localhost:8080/api/dinner \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
@@ -456,5 +442,6 @@ curl -X POST http://localhost:8080/api/dinner \
   - API tokens: 24 hours
 - Attendees can only perform actions they have access to (dance/dinner)
 - Each action (venue entry, refreshments, dinner) can only be performed once per attendee
-- Venue entry for dance and dinner are separate endpoints with different access requirements
+- Venue entry for dance is handled separately via `/venue/dance` endpoint
+- Dinner entry automatically handles venue entry - no separate venue entry endpoint needed for dinner attendees
 - All timestamps are returned in ISO 8601 format (UTC)
