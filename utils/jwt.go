@@ -10,8 +10,9 @@ import (
 )
 
 type AttendeeClaims struct {
-	HasDanceAccess  bool `json:"has_dance_access"`
-	HasDinnerAccess bool `json:"has_dinner_access"`
+	FullName        string `json:"full_name"`
+	HasDanceAccess  bool   `json:"has_dance_access"`
+	HasDinnerAccess bool   `json:"has_dinner_access"`
 	jwt.RegisteredClaims
 }
 
@@ -21,6 +22,7 @@ func GenerateJWT(attendee models.Attendee, duration time.Duration) (string, erro
 		return "", errors.New("JWT secret is not set")
 	}
 	claims := &AttendeeClaims{
+		FullName:        attendee.FullName,
 		HasDanceAccess:  attendee.HasDanceAccess,
 		HasDinnerAccess: attendee.HasDinnerAccess,
 		RegisteredClaims: jwt.RegisteredClaims{
