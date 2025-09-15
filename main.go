@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log"
 	"net/http"
 	"os"
@@ -18,6 +19,20 @@ import (
 )
 
 func main() {
+	// Parse command line flags
+	healthFlag := flag.Bool("health", false, "Perform health check on /ping endpoint and exit")
+	flag.Parse()
+
+	// Handle health check flag
+	if *healthFlag {
+		port := os.Getenv("PORT")
+		if port == "" {
+			port = "8080"
+		}
+		utils.HealthCheck(port)
+		return
+	}
+
 	// Initialize logger first
 	err := utils.InitLogger()
 	if err != nil {
@@ -66,7 +81,7 @@ func main() {
 	r.Use(ginzap.RecoveryWithZap(logger, true))
 
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"*"},
+		AllowOrigins:     utils.GetEnvAsSlice("CORS_ORIGINS", ",", []string{"*"}),
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Request-ID"},
 		ExposeHeaders:    []string{"X-Request-ID"},

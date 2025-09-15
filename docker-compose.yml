@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:17-alpine
+    container_name: garba-qrify-postgres
+    environment:
+      POSTGRES_DB: garba_qrify
+      POSTGRES_USER: garba_user
+      POSTGRES_PASSWORD: garba_password
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d
+    networks:
+      - garba-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U garba_user -d garba_qrify"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Go API Application
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: garba-qrify-api
+    environment:
+      # Database configuration
+      DATABASE_URL: postgres://garba_user:garba_password@postgres:5432/garba_qrify?sslmode=disable
+      
+      # Application configuration
+      ENV: production
+      GIN_MODE: release
+      PORT: 8080
+      
+      # JWT configuration (you should change this secret in production)
+      JWT_SECRET: your-super-secret-jwt-key-change-this-in-production
+      
+      # CORS configuration
+      CORS_ORIGINS: "*"
+      
+      # Timezone
+      TZ: UTC
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - garba-network
+    healthcheck:
+      test: ["CMD", "/gla-qrify-api", "--health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  # pgAdmin for database management (optional)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: garba-qrify-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@garba-qrify.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - garba-network
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    profiles:
+      - admin
+
+volumes:
+  postgres_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+networks:
+  garba-network:
+    driver: bridge
