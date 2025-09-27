@@ -12,6 +12,7 @@ type Attendee struct {
 	UpdatedAt            time.Time  `json:"updated_at" db:"updated_at"`
 	VenueEntryAt         *time.Time `json:"venue_entry_at,omitempty" db:"venue_entry_at"`
 	RefreshmentClaimedAt *time.Time `json:"refreshment_claimed_at,omitempty" db:"refreshment_claimed_at"`
+	DinnerEntryAt        *time.Time `json:"dinner_entry_at,omitempty" db:"dinner_entry_at"`
 	DinnerClaimedAt      *time.Time `json:"dinner_claimed_at,omitempty" db:"dinner_claimed_at"`
 }
 
